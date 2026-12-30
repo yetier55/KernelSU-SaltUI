@@ -5,6 +5,7 @@ package me.weishu.kernelsu.ui.screen.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.Rule
@@ -46,12 +47,13 @@ import com.moriafly.salt.ui.ItemSlider
 import com.moriafly.salt.ui.ItemSwitcher
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.popup.PopupMenuItem
-import com.moriafly.salt.ui.screen.BasicScreen
 import com.moriafly.salt.ui.screen.ScreenCard
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.KsuIsValid
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
+import me.weishu.kernelsu.ui.component.salt.SaltLargeTitleScreen
 import me.weishu.kernelsu.ui.component.salt.saltContentPadding
+import me.weishu.kernelsu.ui.component.salt.scrollOffsetFromTop
 import me.weishu.kernelsu.ui.component.uninstalldialog.UninstallDialog
 import kotlin.math.roundToInt
 
@@ -83,16 +85,19 @@ fun SettingPagerSalt(
         onDismiss = { pendingSuCompatMode = -1 },
     )
     val suCompatTitle = stringResource(R.string.settings_sucompat)
+    val listState = rememberLazyListState()
 
-    BasicScreen(
+    SaltLargeTitleScreen(
         actionButton = null,
         title = stringResource(R.string.settings),
         modifier = Modifier
             .fillMaxSize()
             .background(SaltTheme.colors.background),
         contentPadding = saltContentPadding(bottomExtra = bottomInnerPadding),
+        scrollOffsetFromTop = { listState.scrollOffsetFromTop() },
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = innerPadding,
         ) {

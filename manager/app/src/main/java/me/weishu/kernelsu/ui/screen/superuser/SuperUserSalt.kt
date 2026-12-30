@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +63,6 @@ import com.moriafly.salt.ui.Text
 import com.moriafly.salt.ui.popup.PopupActionMenu
 import com.moriafly.salt.ui.popup.popupMenuAnchor
 import com.moriafly.salt.ui.popup.rememberPopupMenuAnchor
-import com.moriafly.salt.ui.screen.BasicScreen
 import com.moriafly.salt.ui.screen.TitleBarButton
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.AppInfo
@@ -70,8 +70,10 @@ import me.weishu.kernelsu.ui.component.AppIconImage
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
 import me.weishu.kernelsu.ui.component.salt.SaltEmptyHint
-import me.weishu.kernelsu.ui.component.salt.SaltSearchField
+import me.weishu.kernelsu.ui.component.salt.SaltLargeTitleScreen
+import me.weishu.kernelsu.ui.component.salt.SaltSearchOverlay
 import me.weishu.kernelsu.ui.component.salt.saltContentPadding
+import me.weishu.kernelsu.ui.component.salt.scrollOffsetFromTop
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.util.ownerNameForUid
 import me.weishu.kernelsu.ui.viewmodel.AppSortType
@@ -83,18 +85,9 @@ fun SuperUserPagerSalt(
     bottomInnerPadding: Dp,
 ) {
     val listState = rememberLazyListState()
-    val searchListState = rememberLazyListState()
     val refreshTick = remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
     val searchStatus = uiState.searchStatus
-
-    var localSearchText by remember { mutableStateOf(searchStatus.searchText) }
-    LaunchedEffect(searchStatus.searchText) {
-        localSearchText = searchStatus.searchText
-    }
-    LaunchedEffect(localSearchText) {
-        searchListState.scrollToItem(0)
-    }
 
     val expandedUids = remember { mutableStateOf(setOf<Int>()) }
     val expandedSearchUids = remember { mutableStateOf(setOf<Int>()) }
@@ -121,273 +114,275 @@ fun SuperUserPagerSalt(
         actions.onRefresh()
         refreshTick.intValue++
     }
-    val collapseSearch: () -> Unit = {
-        actions.onClearSearch()
+    val openSearch: () -> Unit = {
         actions.onSearchStatusChange(
-            searchStatus.copy(searchText = "", current = SearchStatus.Status.COLLAPSED),
+            searchStatus.copy(
+                searchText = "",
+                current = SearchStatus.Status.EXPANDED,
+                resultStatus = SearchStatus.ResultStatus.DEFAULT,
+            ),
         )
     }
+    val closeSearch: () -> Unit = {
+        actions.onSearchStatusChange(
+            searchStatus.copy(
+                searchText = "",
+                current = SearchStatus.Status.COLLAPSED,
+                resultStatus = SearchStatus.ResultStatus.DEFAULT,
+            ),
+        )
+    }
+    val screenPadding = saltContentPadding(bottomExtra = bottomInnerPadding)
 
-    BasicScreen(
-        actionButton = null,
-        title = stringResource(R.string.superuser),
-        toolButtons = {
-            TitleBarButton(onClick = actions.onOpenSulog) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Article,
-                    contentDescription = stringResource(R.string.settings_sulog),
-                    tint = SaltTheme.colors.text,
-                )
-            }
+    val sortAnchor = rememberPopupMenuAnchor()
+    var showSortMenu by remember { mutableStateOf(false) }
+    val moreAnchor = rememberPopupMenuAnchor()
+    var showMoreMenu by remember { mutableStateOf(false) }
 
-            val sortAnchor = rememberPopupMenuAnchor()
-            var showSortMenu by remember { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .popupMenuAnchor(sortAnchor)
-                    .clickable { sortAnchor.open { showSortMenu = true } },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = stringResource(R.string.menu_sort),
-                    tint = SaltTheme.colors.text,
-                )
-            }
-            PopupActionMenu(
-                expanded = showSortMenu,
-                onDismissRequest = { showSortMenu = false },
-                anchor = sortAnchor,
-                items = {
-                    val sortEntries = listOf(
-                        AppSortType.NAME to R.string.sort_by_name,
-                        AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
-                        AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
-                        AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
-                    )
-                    val sortConfig = uiState.sortConfig
-                    sortEntries.forEach { (type, resId) ->
-                        radioItem(
-                            text = { Text(stringResource(resId)) },
-                            selected = sortConfig.sortType == type,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                actions.onUpdateSortConfig(sortConfig.withType(type))
-                            },
-                        )
-                    }
-                    divider()
-                    toggleItem(
-                        text = { Text(stringResource(R.string.sort_reverse)) },
-                        checked = sortConfig.reversed,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            actions.onUpdateSortConfig(sortConfig.toggleReversed())
-                        },
-                    )
-                },
-            )
-
-            val moreAnchor = rememberPopupMenuAnchor()
-            var showMoreMenu by remember { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .popupMenuAnchor(moreAnchor)
-                    .clickable { moreAnchor.open { showMoreMenu = true } },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = SaltTheme.colors.text,
-                )
-            }
-            PopupActionMenu(
-                expanded = showMoreMenu,
-                onDismissRequest = { showMoreMenu = false },
-                anchor = moreAnchor,
-                items = {
-                    toggleItem(
-                        text = { Text(stringResource(R.string.show_system_apps)) },
-                        checked = uiState.showSystemApps,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            actions.onToggleShowSystemApps()
-                        },
-                    )
-                    if (uiState.userIds.size > 1) {
-                        toggleItem(
-                            text = { Text(stringResource(R.string.show_only_primary_user_apps)) },
-                            checked = uiState.showOnlyPrimaryUserApps,
-                            onCheckedChange = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                actions.onToggleShowOnlyPrimaryUserApps()
-                            },
-                        )
-                    }
-                    divider()
-                    item(
-                        text = { Text(stringResource(R.string.refresh_refresh)) },
-                        onClick = onRefresh,
-                    )
-                },
-            )
-        },
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(SaltTheme.colors.background),
-        contentPadding = saltContentPadding(bottomExtra = bottomInnerPadding),
-    ) { contentPadding ->
-        val bottomPadding = contentPadding.calculateBottomPadding() + 16.dp
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = contentPadding.calculateTopPadding()),
-        ) {
-            SaltSearchField(
-                value = localSearchText,
-                onValueChange = { text ->
-                    localSearchText = text
-                    if (text.isEmpty()) {
-                        actions.onClearSearch()
-                    } else {
-                        actions.onSearchTextChange(text)
-                    }
-                    if (searchStatus.isCollapsed()) {
-                        actions.onSearchStatusChange(
-                            searchStatus.copy(current = SearchStatus.Status.EXPANDED),
-                        )
-                    }
-                },
-                placeholder = stringResource(android.R.string.search_go),
-                trailing = if (searchStatus.shouldExpand()) {
-                    {
-                        Icon(
-                            imageVector = Icons.Filled.ExpandLess,
-                            contentDescription = null,
-                            tint = SaltTheme.colors.subText,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable(onClick = collapseSearch),
-                        )
-                    }
-                } else {
-                    null
-                },
-            )
+    ) {
+        SaltLargeTitleScreen(
+            actionButton = null,
+            title = stringResource(R.string.superuser),
+            toolButtons = {
+                TitleBarButton(onClick = openSearch) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = stringResource(android.R.string.search_go),
+                        tint = SaltTheme.colors.text,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
 
-            if (uiState.isRefreshing) {
+                TitleBarButton(onClick = actions.onOpenSulog) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Article,
+                        contentDescription = stringResource(R.string.settings_sulog),
+                        tint = SaltTheme.colors.text,
+                    )
+                }
+
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .size(40.dp)
+                        .popupMenuAnchor(sortAnchor)
+                        .clickable { sortAnchor.open { showSortMenu = true } },
                     contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.menu_sort),
+                        tint = SaltTheme.colors.text,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .popupMenuAnchor(moreAnchor)
+                        .clickable { moreAnchor.open { showMoreMenu = true } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.settings),
+                        tint = SaltTheme.colors.text,
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .background(SaltTheme.colors.background),
+            contentPadding = screenPadding,
+            scrollOffsetFromTop = { listState.scrollOffsetFromTop() },
+            overlay = {
+                PopupActionMenu(
+                    expanded = showSortMenu,
+                    onDismissRequest = { showSortMenu = false },
+                    anchor = sortAnchor,
+                    items = {
+                        val sortEntries = listOf(
+                            AppSortType.NAME to R.string.sort_by_name,
+                            AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
+                            AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
+                            AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
+                        )
+                        val sortConfig = uiState.sortConfig
+                        sortEntries.forEach { (type, resId) ->
+                            radioItem(
+                                text = { Text(stringResource(resId)) },
+                                selected = sortConfig.sortType == type,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onUpdateSortConfig(sortConfig.withType(type))
+                                },
+                            )
+                        }
+                        divider()
+                        toggleItem(
+                            text = { Text(stringResource(R.string.sort_reverse)) },
+                            checked = sortConfig.reversed,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onUpdateSortConfig(sortConfig.toggleReversed())
+                            },
+                        )
+                    },
+                )
+
+                PopupActionMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                    anchor = moreAnchor,
+                    items = {
+                        toggleItem(
+                            text = { Text(stringResource(R.string.show_system_apps)) },
+                            checked = uiState.showSystemApps,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onToggleShowSystemApps()
+                            },
+                        )
+                        if (uiState.userIds.size > 1) {
+                            toggleItem(
+                                text = { Text(stringResource(R.string.show_only_primary_user_apps)) },
+                                checked = uiState.showOnlyPrimaryUserApps,
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onToggleShowOnlyPrimaryUserApps()
+                                },
+                            )
+                        }
+                        divider()
+                        item(
+                            text = { Text(stringResource(R.string.refresh_refresh)) },
+                            onClick = onRefresh,
+                        )
+                    },
+                )
+            },
+        ) { contentPadding ->
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                ),
+            ) {
+                items(
+                    items = uiState.groupedApps,
+                    key = { it.uid },
+                    contentType = { "group" },
+                ) { group ->
+                    val expanded = expandedUids.value.contains(group.uid)
+                    GroupBlock(
+                        group = group,
+                        expanded = expanded,
+                        onToggleExpand = {
+                            if (group.apps.size > 1) {
+                                expandedUids.value =
+                                    if (expanded) expandedUids.value - group.uid
+                                    else expandedUids.value + group.uid
+                            }
+                        },
+                        onOpenProfile = { actions.onOpenProfile(group) },
+                        autoShowChildren = false,
+                        highlightMatched = false,
+                    )
+                }
+            }
+
+            if (uiState.groupedApps.isEmpty() && uiState.isRefreshing) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = 80.dp),
+                ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(32.dp),
                         color = SaltTheme.colors.highlight,
                     )
                 }
             }
+        }
 
-            if (searchStatus.shouldExpand()) {
-                LazyColumn(
-                    state = searchListState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = bottomPadding),
-                ) {
-                    if (localSearchText.isEmpty()) {
-                        if (uiState.recentlyInstalledResults.isNotEmpty()) {
-                            item(key = "recent_header") {
-                                ItemOuterTitle(text = stringResource(R.string.recently_installed))
-                            }
-                            items(
-                                items = uiState.recentlyInstalledResults,
-                                key = { "recent_${it.uid}" },
-                                contentType = { "recent-group" },
-                            ) { group ->
-                                GroupBlock(
-                                    group = group,
-                                    expanded = false,
-                                    onToggleExpand = {},
-                                    onOpenProfile = {
-                                        collapseSearch()
-                                        actions.onOpenProfile(group)
-                                    },
-                                    autoShowChildren = true,
-                                )
-                            }
-                        }
-                    } else {
-                        if (uiState.searchResults.isEmpty() &&
-                            searchStatus.resultStatus != SearchStatus.ResultStatus.LOAD
-                        ) {
-                            item(key = "search_empty") {
-                                SaltEmptyHint(text = "No matching apps")
-                            }
+        SaltSearchOverlay(
+            searchStatus = searchStatus,
+            onSearchStatusChange = actions.onSearchStatusChange,
+            contentPadding = screenPadding,
+            defaultContent = { searchListState, searchPadding ->
+                if (uiState.recentlyInstalledResults.isNotEmpty()) {
+                    LazyColumn(
+                        state = searchListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = searchPadding,
+                    ) {
+                        item(key = "recent_header") {
+                            ItemOuterTitle(text = stringResource(R.string.recently_installed))
                         }
                         items(
-                            items = uiState.searchResults,
-                            key = { "search_${it.uid}" },
-                            contentType = { "search-group" },
+                            items = uiState.recentlyInstalledResults,
+                            key = { "recent_${it.uid}" },
+                            contentType = { "recent-group" },
                         ) { group ->
-                            val expanded = expandedSearchUids.value.contains(group.uid)
                             GroupBlock(
                                 group = group,
-                                expanded = expanded,
-                                onToggleExpand = {
-                                    if (group.apps.size > 1) {
-                                        expandedSearchUids.value =
-                                            if (expanded) expandedSearchUids.value - group.uid
-                                            else expandedSearchUids.value + group.uid
-                                    }
-                                },
+                                expanded = false,
+                                onToggleExpand = {},
                                 onOpenProfile = {
-                                    collapseSearch()
+                                    closeSearch()
                                     actions.onOpenProfile(group)
                                 },
-                                autoShowChildren = false,
-                                highlightMatched = true,
+                                autoShowChildren = true,
                             )
                         }
                     }
                 }
-            } else {
+            },
+            resultContent = { searchListState, searchPadding ->
                 LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = bottomPadding),
+                    state = searchListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = searchPadding,
                 ) {
+                    if (uiState.searchResults.isEmpty() &&
+                        searchStatus.resultStatus == SearchStatus.ResultStatus.EMPTY
+                    ) {
+                        item(key = "search_empty") {
+                            SaltEmptyHint(text = "No matching apps")
+                        }
+                    }
                     items(
-                        items = uiState.groupedApps,
-                        key = { it.uid },
-                        contentType = { "group" },
+                        items = uiState.searchResults,
+                        key = { "search_${it.uid}" },
+                        contentType = { "search-group" },
                     ) { group ->
-                        val expanded = expandedUids.value.contains(group.uid)
+                        val expanded = expandedSearchUids.value.contains(group.uid)
                         GroupBlock(
                             group = group,
                             expanded = expanded,
                             onToggleExpand = {
                                 if (group.apps.size > 1) {
-                                    expandedUids.value =
-                                        if (expanded) expandedUids.value - group.uid
-                                        else expandedUids.value + group.uid
+                                    expandedSearchUids.value =
+                                        if (expanded) expandedSearchUids.value - group.uid
+                                        else expandedSearchUids.value + group.uid
                                 }
                             },
-                            onOpenProfile = { actions.onOpenProfile(group) },
+                            onOpenProfile = {
+                                closeSearch()
+                                actions.onOpenProfile(group)
+                            },
                             autoShowChildren = false,
-                            highlightMatched = false,
+                            highlightMatched = true,
                         )
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
 

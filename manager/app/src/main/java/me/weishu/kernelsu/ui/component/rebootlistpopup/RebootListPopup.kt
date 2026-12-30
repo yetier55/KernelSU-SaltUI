@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +19,7 @@ import com.moriafly.salt.ui.Icon
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
 import com.moriafly.salt.ui.popup.PopupActionMenu
+import com.moriafly.salt.ui.popup.PopupMenuAnchor
 import com.moriafly.salt.ui.popup.popupMenuAnchor
 import com.moriafly.salt.ui.popup.rememberPopupMenuAnchor
 import me.weishu.kernelsu.Natives
@@ -73,19 +71,27 @@ fun rememberRebootAction(): (String) -> Unit {
     }
 }
 
+/**
+ * Anchor shared by [RebootMenuButton] and [RebootMenu].
+ *
+ * The button and the menu must be composed in different places: a menu composed inside the title
+ * bar row adds a zero sized layout node to that row and shifts the buttons while it is open.
+ */
 @Composable
-fun RebootListPopup() {
-    KsuIsValid {
-        var expanded by remember { mutableStateOf(false) }
-        val anchor = rememberPopupMenuAnchor()
-        val options = getRebootListOption()
-        val onReboot = rememberRebootAction()
+fun rememberRebootMenuAnchor(): PopupMenuAnchor = rememberPopupMenuAnchor()
 
+/** Title bar trigger of the reboot menu. Compose it inside the title bar tool buttons. */
+@Composable
+fun RebootMenuButton(
+    anchor: PopupMenuAnchor,
+    onOpen: () -> Unit,
+) {
+    KsuIsValid {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .popupMenuAnchor(anchor)
-                .clickable { anchor.open { expanded = true } },
+                .clickable { anchor.open(onOpen) },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -94,17 +100,30 @@ fun RebootListPopup() {
                 tint = SaltTheme.colors.text,
             )
         }
+    }
+}
+
+/** Reboot menu panel. Compose it outside of the title bar, e.g. in the screen overlay. */
+@Composable
+fun RebootMenu(
+    anchor: PopupMenuAnchor,
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+) {
+    KsuIsValid {
+        val options = getRebootListOption()
+        val onReboot = rememberRebootAction()
 
         PopupActionMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
+            onDismissRequest = onDismissRequest,
             anchor = anchor,
             items = {
                 options.forEach { option ->
                     item(
                         text = { Text(stringResource(option.labelRes)) },
                         onClick = {
-                            expanded = false
+                            onDismissRequest()
                             onReboot(option.reason)
                         },
                     )

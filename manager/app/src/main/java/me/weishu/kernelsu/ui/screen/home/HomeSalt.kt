@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,10 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,10 +47,12 @@ import com.moriafly.salt.ui.ItemInfo
 import com.moriafly.salt.ui.ItemInfoType
 import com.moriafly.salt.ui.RoundedColumn
 import com.moriafly.salt.ui.SaltTheme
-import com.moriafly.salt.ui.screen.BasicScreen
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
-import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopup
+import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootMenu
+import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootMenuButton
+import me.weishu.kernelsu.ui.component.rebootlistpopup.rememberRebootMenuAnchor
+import me.weishu.kernelsu.ui.component.salt.SaltLargeTitleScreen
 import me.weishu.kernelsu.ui.component.salt.SaltScrollColumn
 import me.weishu.kernelsu.ui.component.salt.saltContentPadding
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
@@ -56,16 +63,33 @@ fun HomePagerSalt(
     actions: HomeActions,
     bottomInnerPadding: Dp,
 ) {
-    BasicScreen(
+    val rebootAnchor = rememberRebootMenuAnchor()
+    var rebootMenuExpanded by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
+    SaltLargeTitleScreen(
         actionButton = null,
         title = stringResource(R.string.app_name),
-        toolButtons = { RebootListPopup() },
+        toolButtons = {
+            RebootMenuButton(
+                anchor = rebootAnchor,
+                onOpen = { rebootMenuExpanded = true },
+            )
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(SaltTheme.colors.background),
         contentPadding = saltContentPadding(bottomExtra = bottomInnerPadding),
+        scrollOffsetFromTop = { scrollState.value },
+        overlay = {
+            RebootMenu(
+                anchor = rebootAnchor,
+                expanded = rebootMenuExpanded,
+                onDismissRequest = { rebootMenuExpanded = false },
+            )
+        },
     ) { contentPadding ->
-        SaltScrollColumn(contentPadding = contentPadding) {
+        SaltScrollColumn(contentPadding = contentPadding, scrollState = scrollState) {
             if (state.checkUpdateEnabled) {
                 HomeUpdateCard(state = state, actions = actions)
             }

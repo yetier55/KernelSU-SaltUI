@@ -96,14 +96,12 @@ import com.moriafly.salt.ui.popup.PopupActionMenu
 import com.moriafly.salt.ui.popup.PopupMenuItem
 import com.moriafly.salt.ui.popup.popupMenuAnchor
 import com.moriafly.salt.ui.popup.rememberPopupMenuAnchor
-import com.moriafly.salt.ui.screen.BasicScreen
 import com.moriafly.salt.ui.screen.TitleBarButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.R
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -122,9 +120,11 @@ import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.component.salt.SaltEmptyHint
-import me.weishu.kernelsu.ui.component.salt.SaltSearchField
+import me.weishu.kernelsu.ui.component.salt.SaltLargeTitleScreen
+import me.weishu.kernelsu.ui.component.salt.SaltSearchOverlay
 import me.weishu.kernelsu.ui.component.salt.SaltTag
 import me.weishu.kernelsu.ui.component.salt.saltContentPadding
+import me.weishu.kernelsu.ui.component.salt.scrollOffsetFromTop
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.util.getFileName
 import me.weishu.kernelsu.ui.util.reboot
@@ -249,15 +249,6 @@ fun ModulePagerSalt(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val sortMenuAnchor = rememberPopupMenuAnchor()
     val searchStatus = uiState.searchStatus
-    val query = searchStatus.searchText
-
-    fun collapseSearch() {
-        actions.onSearchStatusChange(
-            searchStatus.copy(searchText = "", current = SearchStatus.Status.COLLAPSED),
-        )
-    }
-
-    BackHandler(enabled = searchStatus.shouldExpand(), onBack = ::collapseSearch)
 
     val fabExpanded by remember {
         var lastIndex = 0
@@ -292,9 +283,13 @@ fun ModulePagerSalt(
         }
     }
 
+    val screenPadding = saltContentPadding(bottomExtra = bottomInnerPadding)
+
     Box(modifier = Modifier.fillMaxSize().background(SaltTheme.colors.background)) {
-        BasicScreen(
-            actionButton = {
+        SaltLargeTitleScreen(
+            actionButton = null,
+            title = stringResource(R.string.module),
+            toolButtons = {
                 TitleBarButton(onClick = actions.onOpenRepo) {
                     Icon(
                         imageVector = Icons.Outlined.Cloud,
@@ -303,25 +298,23 @@ fun ModulePagerSalt(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-            },
-            title = stringResource(R.string.module),
-            toolButtons = {
                 if (!uiState.magiskInstalled) {
-                    if (searchStatus.isCollapsed()) {
-                        TitleBarButton(
-                            onClick = {
-                                actions.onSearchStatusChange(
-                                    searchStatus.copy(current = SearchStatus.Status.EXPANDED),
-                                )
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = stringResource(android.R.string.search_go),
-                                tint = SaltTheme.colors.text,
-                                modifier = Modifier.size(22.dp),
+                    TitleBarButton(
+                        onClick = {
+                            actions.onSearchStatusChange(
+                                searchStatus.copy(
+                                    searchText = "",
+                                    current = SearchStatus.Status.EXPANDED,
+                                ),
                             )
-                        }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = stringResource(android.R.string.search_go),
+                            tint = SaltTheme.colors.text,
+                            modifier = Modifier.size(22.dp),
+                        )
                     }
                     TitleBarButton(
                         onClick = { sortMenuAnchor.open { sortMenuExpanded = true } },
@@ -334,6 +327,13 @@ fun ModulePagerSalt(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                }
+            },
+            modifier = Modifier.fillMaxSize().background(SaltTheme.colors.background),
+            contentPadding = screenPadding,
+            scrollOffsetFromTop = { listState.scrollOffsetFromTop() },
+            overlay = {
+                if (!uiState.magiskInstalled) {
                     PopupActionMenu(
                         expanded = sortMenuExpanded,
                         onDismissRequest = { sortMenuExpanded = false },
@@ -369,8 +369,6 @@ fun ModulePagerSalt(
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize().background(SaltTheme.colors.background),
-            contentPadding = saltContentPadding(bottomExtra = bottomInnerPadding),
         ) { contentPadding ->
             if (uiState.magiskInstalled) {
                 Box(
@@ -383,11 +381,10 @@ fun ModulePagerSalt(
                         color = SaltTheme.colors.text,
                     )
                 }
-                return@BasicScreen
+                return@SaltLargeTitleScreen
             }
 
-            val isSearching = searchStatus.shouldExpand()
-            val displayModules = if (isSearching) uiState.searchResults else uiState.moduleList
+            val displayModules = uiState.moduleList
             val latestDisplayList = rememberUpdatedState(displayModules)
             val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
             ScrollToTopOnChange(
@@ -395,63 +392,34 @@ fun ModulePagerSalt(
                 uiState.sortEnabledFirst,
                 uiState.sortActionFirst,
                 refreshTick.intValue,
-                isSearching,
                 isBusy = { latestRefreshing.value },
             ) { latestDisplayList.value }
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(Modifier.height(contentPadding.calculateTopPadding()))
-                if (isSearching) {
-                    SaltSearchField(
-                        value = query,
-                        onValueChange = { text ->
-                            if (text.isEmpty()) {
-                                actions.onClearSearch()
-                            } else {
-                                actions.onSearchTextChange(text)
-                            }
-                        },
-                        placeholder = stringResource(R.string.module),
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.Filled.ExpandLess,
-                                contentDescription = stringResource(R.string.close),
-                                tint = SaltTheme.colors.subText,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable(onClick = ::collapseSearch),
-                            )
-                        },
-                    )
-                }
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = contentPadding.calculateBottomPadding() + 88.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(13.dp),
-                ) {
-                    if (!uiState.hasLoaded && uiState.isRefreshing && displayModules.isEmpty()) {
-                        item(key = "loading", contentType = "hint") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(48.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(color = SaltTheme.colors.highlight)
-                            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 88.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+            ) {
+                if (!uiState.hasLoaded && uiState.isRefreshing && displayModules.isEmpty()) {
+                    item(key = "loading", contentType = "hint") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = SaltTheme.colors.highlight)
                         }
-                    } else if (displayModules.isEmpty()) {
-                        item(key = "empty", contentType = "hint") {
-                            SaltEmptyHint(text = stringResource(R.string.module_empty))
-                        }
-                    } else {
-                        items(displayModules, key = { it.id }, contentType = { "module" }) { module ->
+                    }
+                } else if (displayModules.isEmpty()) {
+                    item(key = "empty", contentType = "hint") {
+                        SaltEmptyHint(text = stringResource(R.string.module_empty))
+                    }
+                } else {
+                    items(displayModules, key = { it.id }, contentType = { "module" }) { module ->
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             ModuleSaltCard(
                                 module = module,
                                 updateInfo = uiState.updateInfo[module.id] ?: ModuleUpdateInfo.Empty,
@@ -541,6 +509,42 @@ fun ModulePagerSalt(
                 }
             }
         }
+
+        SaltSearchOverlay(
+            searchStatus = searchStatus,
+            onSearchStatusChange = actions.onSearchStatusChange,
+            contentPadding = screenPadding,
+            resultContent = { searchListState, searchPadding ->
+                LazyColumn(
+                    state = searchListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = searchPadding,
+                    verticalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
+                    if (uiState.searchResults.isEmpty() &&
+                        searchStatus.resultStatus == SearchStatus.ResultStatus.EMPTY
+                    ) {
+                        item(key = "search_empty", contentType = "hint") {
+                            SaltEmptyHint(text = "No matching modules")
+                        }
+                    }
+                    items(
+                        items = uiState.searchResults,
+                        key = { "search_${it.id}" },
+                        contentType = { "module" },
+                    ) { module ->
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            ModuleSaltCard(
+                                module = module,
+                                updateInfo = uiState.updateInfo[module.id] ?: ModuleUpdateInfo.Empty,
+                                actions = actions,
+                                onModuleAddShortcut = { m, type -> onModuleAddShortcut(m, type) },
+                            )
+                        }
+                    }
+                }
+            },
+        )
     }
 
     ModuleShortcutSaltDialog(
