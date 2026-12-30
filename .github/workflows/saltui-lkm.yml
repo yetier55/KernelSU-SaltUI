@@ -1,0 +1,30 @@
+name: Build SaltUI Personal LKM
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_name:
+        description: 'Package name of manager'
+        required: true
+        type: string
+      expected_size:
+        description: 'Expected signing certificate DER size in hex'
+        required: true
+        type: string
+      expected_hash:
+        description: 'Expected signing certificate SHA-256 hex digest'
+        required: true
+        type: string
+      kernel_version:
+        description: 'Explicit KERNEL_SU_VERSION integer passed to Kbuild'
+        required: true
+        type: string
+
+jobs:
+  build-lkm:
+    uses: ./.github/workflows/build-lkm.yml
+    with:
+      package_name: ${{ inputs.package_name }}
+      expected_size: ${{ inputs.expected_size }}
+      expected_hash: ${{ inputs.expected_hash }}
+      kernel_version: ${{ inputs.kernel_version }}
