@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -102,14 +103,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.R
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
 import me.weishu.kernelsu.ui.component.SearchStatus
 import me.weishu.kernelsu.data.model.Module
@@ -138,6 +137,7 @@ fun ModulePagerSalt(
     moduleEvent: Flow<ModuleEffect>,
     actions: ModuleActions,
     bottomInnerPadding: Dp,
+    onInstallActionChange: ((() -> Unit)?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -249,39 +249,6 @@ fun ModulePagerSalt(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val sortMenuAnchor = rememberPopupMenuAnchor()
     val searchStatus = uiState.searchStatus
-
-    val fabExpanded by remember {
-        var lastIndex = 0
-        var lastOffset = 0
-        var scrollDelta = 0f
-        var expanded = true
-        val thresholdPx = 100f
-        derivedStateOf {
-            val currentIndex = listState.firstVisibleItemIndex
-            val currentOffset = listState.firstVisibleItemScrollOffset
-            val delta = if (currentIndex == lastIndex) {
-                (currentOffset - lastOffset).toFloat()
-            } else if (currentIndex > lastIndex) {
-                100f
-            } else {
-                -100f
-            }
-            scrollDelta = (scrollDelta + delta).coerceIn(-thresholdPx, thresholdPx)
-            lastIndex = currentIndex
-            lastOffset = currentOffset
-            if (currentIndex == 0) {
-                expanded = true
-                scrollDelta = 0f
-            } else if (expanded && scrollDelta >= thresholdPx) {
-                expanded = false
-                scrollDelta = 0f
-            } else if (!expanded && scrollDelta <= -thresholdPx) {
-                expanded = true
-                scrollDelta = 0f
-            }
-            expanded
-        }
-    }
 
     val screenPadding = saltContentPadding(bottomExtra = bottomInnerPadding)
 
@@ -432,44 +399,19 @@ fun ModulePagerSalt(
             }
         }
 
-        if (uiState.installButtonVisible && !searchStatus.shouldExpand()) {
-            val moduleInstall = stringResource(id = R.string.module_install)
-            val launchZipPicker: () -> Unit = {
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "application/zip"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                }
-                selectZipLauncher.launch(intent)
+        val launchZipPicker: () -> Unit = {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = 16.dp,
-                        bottom = (bottomInnerPadding - 8.dp).coerceAtLeast(0.dp) + 16.dp,
-                    )
-                    .animateContentSize(),
-                contentAlignment = Alignment.BottomEnd,
-            ) {
-                if (fabExpanded) {
-                    Button(
-                        onClick = launchZipPicker,
-                        text = moduleInstall,
-                        leadingIcon = {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                        },
-                        appearance = ButtonAppearance.Filled,
-                    )
-                } else {
-                    Button(
-                        onClick = launchZipPicker,
-                        leadingIcon = {
-                            Icon(Icons.Filled.Add, contentDescription = moduleInstall)
-                        },
-                        appearance = ButtonAppearance.Filled,
-                    )
-                }
-            }
+            selectZipLauncher.launch(intent)
+        }
+        val currentLaunchZipPicker by rememberUpdatedState(launchZipPicker)
+        LaunchedEffect(Unit) {
+            onInstallActionChange { currentLaunchZipPicker() }
+        }
+        DisposableEffect(Unit) {
+            onDispose { onInstallActionChange(null) }
         }
 
         bannerMessage?.let { message ->

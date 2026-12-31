@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,8 +18,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -34,11 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,6 +88,9 @@ import me.weishu.kernelsu.ui.screen.superuser.SuperUserPager
 import me.weishu.kernelsu.ui.screen.template.AppProfileTemplateScreen
 import me.weishu.kernelsu.ui.screen.templateeditor.TemplateEditorScreen
 import com.moriafly.salt.ui.SaltTheme
+import com.moriafly.salt.ui.Icon
+import com.moriafly.salt.ui.material.GlassSource
+import com.moriafly.salt.ui.material.glass
 import com.moriafly.salt.ui.material.glassSource
 import com.moriafly.salt.ui.material.rememberGlassSource
 import me.weishu.kernelsu.ui.theme.KernelSUTheme
@@ -278,6 +288,8 @@ class MainActivity : ComponentActivity() {
 
 val LocalMainPagerState = staticCompositionLocalOf<MainPagerState> { error("LocalMainPagerState not provided") }
 
+val LocalGlassSource = staticCompositionLocalOf<GlassSource?> { null }
+
 @Composable
 fun MainScreen(
     initialPage: Int = 0,
@@ -362,10 +374,14 @@ fun MainScreen(
         navBottomPadding
     }
 
-    val glassSource = if (enableFloatingBottomBar) rememberGlassSource() else null
+    val glassSource = rememberGlassSource()
     val contentReady = rememberContentReady()
+    var moduleInstallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    CompositionLocalProvider(LocalMainPagerState provides mainPagerState) {
+    CompositionLocalProvider(
+        LocalMainPagerState provides mainPagerState,
+        LocalGlassSource provides glassSource,
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -375,7 +391,7 @@ fun MainScreen(
                 state = mainPagerState.pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (glassSource != null) Modifier.glassSource(glassSource) else Modifier),
+                    .glassSource(glassSource),
                 beyondViewportPageCount = if (contentReady) 3 else 0,
                 userScrollEnabled = isFullFeatured,
             ) { page ->
@@ -383,7 +399,14 @@ fun MainScreen(
                 when (page) {
                     0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
                     1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
-                    2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage, moduleViewModel)
+                    2 -> if (contentReady || isCurrentPage) {
+                        ModulePager(
+                            bottomInnerPadding = bottomInnerPadding,
+                            isCurrentPage = isCurrentPage,
+                            viewModel = moduleViewModel,
+                            onInstallActionChange = { moduleInstallAction = it },
+                        )
+                    }
                     3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
                 }
             }
@@ -405,6 +428,36 @@ fun MainScreen(
                             }
                         ),
                 )
+
+                // Keep the glass install button outside the glassSource subtree: glass cuts out
+                // its own footprint from the source, which would erase the icon inside the source.
+                val installAction = moduleInstallAction
+                if (mainPagerState.selectedPage == 2 &&
+                    moduleUiState.installButtonVisible &&
+                    !moduleUiState.searchStatus.shouldExpand() &&
+                    installAction != null
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = 16.dp,
+                                bottom = (bottomInnerPadding - 8.dp).coerceAtLeast(0.dp) + 16.dp,
+                            )
+                            .size(56.dp)
+                            .glass(source = glassSource, shape = CircleShape)
+                            .clip(CircleShape)
+                            .clickable { installAction() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.module_install),
+                            tint = SaltTheme.colors.highlight,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
             }
         }
     }

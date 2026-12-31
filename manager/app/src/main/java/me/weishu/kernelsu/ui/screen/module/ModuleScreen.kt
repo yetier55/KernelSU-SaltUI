@@ -40,6 +40,7 @@ fun ModulePager(
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
     viewModel: ModuleViewModel = viewModel(),
+    onInstallActionChange: ((() -> Unit)?) -> Unit = {},
 ) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
@@ -200,5 +201,6 @@ fun ModulePager(
         moduleEvent = viewModel.moduleEvent,
         actions = actions,
         bottomInnerPadding = bottomInnerPadding,
+        onInstallActionChange = onInstallActionChange,
     )
 }

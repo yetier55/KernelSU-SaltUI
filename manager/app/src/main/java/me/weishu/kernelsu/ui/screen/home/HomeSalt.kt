@@ -2,11 +2,6 @@
 
 package me.weishu.kernelsu.ui.screen.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -90,9 +85,6 @@ fun HomePagerSalt(
         },
     ) { contentPadding ->
         SaltScrollColumn(contentPadding = contentPadding, scrollState = scrollState) {
-            if (state.checkUpdateEnabled) {
-                HomeUpdateCard(state = state, actions = actions)
-            }
             if (state.showManagerPrBuildWarning) {
                 HomeWarningItem(
                     message = stringResource(R.string.home_pr_build_warning),
@@ -129,13 +121,6 @@ fun HomePagerSalt(
                     level = ItemInfoType.Error,
                 )
             }
-            if (state.showLkmUpdate) {
-                HomeWarningItem(
-                    message = stringResource(R.string.home_lkm_update_available),
-                    level = ItemInfoType.Warning,
-                    onClick = actions.onInstallClick,
-                )
-            }
             if (state.showRootWarning) {
                 HomeWarningItem(
                     message = stringResource(R.string.grant_root_failed),
@@ -146,40 +131,6 @@ fun HomePagerSalt(
             HomeInfoCard(systemInfo = state.systemInfo)
             HomeSupportLinks(onOpenUrl = actions.onOpenUrl)
         }
-    }
-}
-
-@Composable
-private fun HomeUpdateCard(
-    state: HomeUiState,
-    actions: HomeActions,
-) {
-    val newVersion = state.latestVersionInfo
-    val title = stringResource(id = R.string.module_changelog)
-    val updateText = stringResource(id = R.string.module_update)
-    val updateDialog = rememberConfirmDialog(onConfirm = { actions.onOpenUrl(newVersion.downloadUrl) })
-
-    AnimatedVisibility(
-        visible = state.hasUpdate,
-        enter = fadeIn() + expandVertically(),
-        exit = shrinkVertically() + fadeOut(),
-    ) {
-        HomeWarningItem(
-            message = stringResource(id = R.string.new_version_available, newVersion.versionCode),
-            level = ItemInfoType.Warning,
-            onClick = {
-                if (newVersion.changelog.isEmpty()) {
-                    actions.onOpenUrl(newVersion.downloadUrl)
-                } else {
-                    updateDialog.showConfirm(
-                        title = title,
-                        content = newVersion.changelog,
-                        markdown = true,
-                        confirm = updateText,
-                    )
-                }
-            },
-        )
     }
 }
 
@@ -206,6 +157,26 @@ private fun HomeStatusCard(
 ) {
     val ksuActive = state.ksuVersion != null
     val notInstalled = !ksuActive && state.kernelVersion.isGKI()
+    val newVersion = state.latestVersionInfo
+    val hasManagerUpdate = ksuActive && state.checkUpdateEnabled && state.hasUpdate
+    val hasLkmUpdate = ksuActive && state.showLkmUpdate
+    val hasAnyUpdate = hasManagerUpdate || hasLkmUpdate
+
+    val title = stringResource(id = R.string.module_changelog)
+    val updateText = stringResource(id = R.string.module_update)
+    val updateDialog = rememberConfirmDialog(onConfirm = { actions.onOpenUrl(newVersion.downloadUrl) })
+    val openManagerUpdate: () -> Unit = {
+        if (newVersion.changelog.isEmpty()) {
+            actions.onOpenUrl(newVersion.downloadUrl)
+        } else {
+            updateDialog.showConfirm(
+                title = title,
+                content = newVersion.changelog,
+                markdown = true,
+                confirm = updateText,
+            )
+        }
+    }
 
     val statusIcon = when {
         ksuActive -> Icons.Rounded.CheckCircle
@@ -213,16 +184,27 @@ private fun HomeStatusCard(
         else -> Icons.Rounded.Block
     }
     val statusColor = when {
-        ksuActive -> SaltTheme.colors.success
+        ksuActive -> SaltTheme.colors.highlight
         notInstalled -> SaltTheme.colors.warning
         else -> SaltTheme.colors.error
     }
     val statusTitle = when {
+        ksuActive && hasAnyUpdate -> stringResource(R.string.home_update_available)
         ksuActive -> stringResource(R.string.home_working)
         notInstalled -> stringResource(R.string.home_not_installed)
         else -> stringResource(R.string.home_unsupported)
     }
+    val currentVersionText = "${state.ksuVersion}-${state.kernelUAPIVersion}"
+    val targetVersionText = if (hasManagerUpdate) {
+        newVersion.versionCode.toString()
+    } else {
+        state.currentManagerVersionCode.toString()
+    }
     val statusSummary = when {
+        ksuActive && hasAnyUpdate -> stringResource(
+            R.string.home_working_version,
+            "$currentVersionText → $targetVersionText",
+        )
         ksuActive -> stringResource(R.string.home_working_version, "${state.ksuVersion}-${state.kernelUAPIVersion}")
         notInstalled -> stringResource(R.string.home_click_to_install)
         else -> stringResource(R.string.home_unsupported_reason)
@@ -241,7 +223,9 @@ private fun HomeStatusCard(
     RoundedColumn {
         Item(
             onClick = {
-                if (!state.isLateLoadMode) {
+                if (hasManagerUpdate) {
+                    openManagerUpdate()
+                } else if (!state.isLateLoadMode) {
                     actions.onInstallClick()
                 }
             },
